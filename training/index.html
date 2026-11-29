@@ -1027,7 +1027,7 @@ async function loadAdminData(){
   try{
     const gelombang = await fetchGelombang();
     const hasil = await sb("training_hasil?select=nama,identifier,section,jenis,nilai,selesai_at,brand,departemen,gelombang&order=selesai_at.desc&limit=5000");
-    const peserta = await sb("training_peserta_nik?select=nik,nama,section&limit=5000");
+    const peserta = await sb("training_peserta_nik?select=nik,nama,section,departemen&limit=5000");
     const approvals = await sb("training_approval?select=id,section,identifier,nama,brand,departemen,jenis,gelombang,status,requested_at&order=requested_at.asc&limit=5000");
     const salahMap = {};
     try{
@@ -1500,7 +1500,7 @@ function renderAdminBelumTest(){
   let rows = state.adminData.peserta.filter(p=> p.section === "scanner" || p.section === "auditor");
   if(filterSec !== "all") rows = rows.filter(p=> p.section === filterSec);
   const lokMap = state.adminData.lokasi || {};
-  const base0 = rows.map(p=>({p, dept: lokMap[p.section + "|" + p.nik] || "-", pre:!done[p.section + "|" + p.nik + "|pretest"], post:!done[p.section + "|" + p.nik + "|posttest"]}));
+  const base0 = rows.map(p=>({p, dept: String(p.departemen || "").trim().toUpperCase() || lokMap[p.section + "|" + p.nik] || "-", pre:!done[p.section + "|" + p.nik + "|pretest"], post:!done[p.section + "|" + p.nik + "|posttest"]}));
   const deptList = Array.from(new Set(base0.filter(r=> r.pre || r.post).map(r=> r.dept))).sort();
   const fDept = deptList.indexOf(state.fDeptBT) >= 0 ? state.fDeptBT : "all";
   const base = fDept === "all" ? base0 : base0.filter(r=> r.dept === fDept);
