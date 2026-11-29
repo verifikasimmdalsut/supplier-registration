@@ -1873,9 +1873,17 @@ function fmtTgl(iso){
 
 async function submitSO(k, vals, sub){
   const role = state.section;
+  let dept = role === "counter" ? state.departemen : null;
+  if(role !== "counter"){
+    try{
+      const lk = await sb("so_penugasan?kegiatan_id=eq." + k.id + "&" + role + "_nik=eq." + encodeURIComponent(sub ? sub.nik : state.nik) + "&select=" + role + "_lokasi&limit=1");
+      if(lk.length) dept = lk[0][role + "_lokasi"] || null;
+    }catch(e){}
+  }
   const body = { kegiatan_id:k.id, nik:state.nik, role, sesi:k.sesi_aktif, nama:state.nama,
-    departemen: role === "counter" ? state.departemen : null,
+    departemen: dept,
     hht_no: vals.hht || null, papan_jalan_no: vals.papan || null, id_participant: vals.idp || null,
+    additional_form_no: vals.addf || null,
     registered_at: new Date().toISOString() };
   if(sub){ body.pengganti_nik = sub.nik; body.pengganti_nama = sub.nama; }
   try{
@@ -1996,7 +2004,7 @@ function renderSO(){
         card.appendChild(el("span", {class:"chip good", text:"Sarana sudah dikembalikan"}));
       } else {
         if(mine) card.appendChild(el("div", {style:"margin:8px 0;"}, [el("span", {class:"chip good", text:"Sudah registrasi · sesi " + SESI_LABEL[k.sesi_aktif]})]));
-        let hht=null, papan=null, idp=null;
+        let hht=null, papan=null, idp=null, addf=null;
         if(role === "scanner"){
           card.appendChild(el("label", {class:"req-label"}, [document.createTextNode("Nomor HHT "), el("span", {class:"star", text:"* wajib diisi"})]));
           hht = el("input", {type:"text", class:"req", placeholder:"Nomor HHT", value: mine ? (mine.hht_no || "") : ""});
@@ -2006,18 +2014,25 @@ function renderSO(){
           card.appendChild(el("label", {class:"req-label"}, [document.createTextNode("Nomor papan jalan "), el("span", {class:"star", text:"* wajib diisi"})]));
           papan = el("input", {type:"text", class:"req", placeholder:"Nomor papan jalan", value: mine ? (mine.papan_jalan_no || "") : ""});
           card.appendChild(papan);
+          card.appendChild(el("label", {class:"req-label"}, [document.createTextNode("No Additional Form "), el("span", {class:"star", text:"* wajib diisi"})]));
+          addf = el("input", {type:"text", class:"req", placeholder:"No Additional Form", value: mine ? (mine.additional_form_no || "") : ""});
+          card.appendChild(addf);
         }
         if(role !== "counter"){
           card.appendChild(el("label", {class:"req-label"}, [document.createTextNode("ID participant "), el("span", {class:"star", text:"* wajib diisi"})]));
           idp = el("input", {type:"text", class:"req", placeholder:"ID participant", value: mine ? (mine.id_participant || "") : ""});
           card.appendChild(idp);
         }
+        const errBox = el("div", {class:"error", style:"display:none;margin:8px 0;"});
+        const fail = (msg)=>{ errBox.textContent = msg; errBox.style.display = "block"; };
+        card.appendChild(errBox);
         const btn = el("button", {class:"primary", text: role === "counter" ? (mine ? "Sudah Done" : "Done") : (mine ? "Perbarui registrasi" : "Registrasi")});
         btn.addEventListener("click", ()=>{
-          const vals = { hht: hht ? hht.value.trim() : "", papan: papan ? papan.value.trim() : "", idp: idp ? idp.value.trim() : "" };
-          if(role === "scanner" && !vals.hht){ setState({soMsg:"Gagal: nomor HHT belum diisi."}); return; }
-          if(role === "auditor" && !vals.papan){ setState({soMsg:"Gagal: nomor papan jalan belum diisi."}); return; }
-          if(role !== "counter" && !vals.idp){ setState({soMsg:"Gagal: ID participant belum diisi."}); return; }
+          const vals = { hht: hht ? hht.value.trim() : "", papan: papan ? papan.value.trim() : "", idp: idp ? idp.value.trim() : "", addf: addf ? addf.value.trim() : "" };
+          if(role === "scanner" && !vals.hht){ fail("Gagal: nomor HHT belum diisi."); return; }
+          if(role === "auditor" && !vals.papan){ fail("Gagal: nomor papan jalan belum diisi."); return; }
+          if(role === "auditor" && !vals.addf){ fail("Gagal: No Additional Form belum diisi."); return; }
+          if(role !== "counter" && !vals.idp){ fail("Gagal: ID participant belum diisi."); return; }
           submitSO(k, vals, sub);
         });
         card.appendChild(btn);
@@ -2189,6 +2204,7 @@ function renderAdminSO(){
     if(r.pengganti_nama) det.push("pengganti dari " + r.pengganti_nama + " (" + r.pengganti_nik + ")");
     if(r.hht_no) det.push("HHT " + r.hht_no);
     if(r.papan_jalan_no) det.push("Papan " + r.papan_jalan_no);
+    if(r.additional_form_no) det.push("Add. Form " + r.additional_form_no);
     if(r.id_participant) det.push("ID " + r.id_participant);
     left.appendChild(el("div", {class:"result-meta", text:det.join(" · ")}));
     item.appendChild(left);
