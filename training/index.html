@@ -493,6 +493,8 @@ let state = {
   adminData: null,
   adminDataLoading: false,
   fSection: "all",
+  fBT: "any",
+  fDeptBT: "all",
   fJenis: "all",
   fStatus: "all",
   fTgl: "all",
@@ -1038,7 +1040,15 @@ async function loadAdminData(){
       });
       Object.keys(salahMap).forEach(k=> salahMap[k].sort((a,b)=> a - b));
     }catch(e){ /* rincian salah tidak wajib */ }
-    setState({adminDataLoading:false, adminGelombang:gelombang, adminData:{hasil, peserta, approvals}, salahMap});
+    const lokasi = {};
+    try{
+      const pen = await sbAll("so_penugasan?select=scanner_nik,scanner_lokasi,auditor_nik,auditor_lokasi&order=id.asc");
+      pen.forEach(p=>{
+        if(p.scanner_nik && p.scanner_lokasi && !lokasi["scanner|" + p.scanner_nik]) lokasi["scanner|" + p.scanner_nik] = String(p.scanner_lokasi).trim().toUpperCase();
+        if(p.auditor_nik && p.auditor_lokasi && !lokasi["auditor|" + p.auditor_nik]) lokasi["auditor|" + p.auditor_nik] = String(p.auditor_lokasi).trim().toUpperCase();
+      });
+    }catch(e){ /* departemen tidak wajib */ }
+    setState({adminDataLoading:false, adminGelombang:gelombang, adminData:{hasil, peserta, approvals, lokasi}, salahMap});
   }catch(err){
     setState({adminDataLoading:false, adminMsg:"Gagal memuat data nilai."});
   }
@@ -1166,7 +1176,7 @@ function renderAdmin(){
 
   const tabs = el("div", {class:"tabs"});
   const pendingN = state.adminData ? state.adminData.approvals.filter(a=> a.status === "menunggu").length : 0;
-  [["persetujuan","Persetujuan" + (pendingN ? " (" + pendingN + ")" : "")],["hasil","Nilai peserta"],["hadir","Sudah hadir"],["belum","Belum hadir"],["kunci","Buka kunci"],["so","Registrasi SO"]].forEach(t=>{
+  [["persetujuan","Persetujuan" + (pendingN ? " (" + pendingN + ")" : "")],["hasil","Nilai peserta"],["hadir","Sudah hadir"],["belum","Belum hadir"],["belumtest","Belum test"],["kunci","Buka kunci"],["so","Registrasi SO"]].forEach(t=>{
     const b = el("button", {class:"tab" + (state.adminTab === t[0] ? " active" : ""), text:t[1]});
     b.addEventListener("click", ()=>{ setState({adminTab:t[0], adminMsg:""}); if(t[0] === "so") loadAdminSO(); });
     tabs.appendChild(b);
@@ -1179,6 +1189,7 @@ function renderAdmin(){
   else if(state.adminTab === "persetujuan") wrap.appendChild(renderAdminPersetujuan());
   else if(state.adminTab === "hadir") wrap.appendChild(renderAdminHadir());
   else if(state.adminTab === "belum") wrap.appendChild(renderAdminBelum());
+  else if(state.adminTab === "belumtest") wrap.appendChild(renderAdminBelumTest());
   else wrap.appendChild(renderAdminHasil());
   return wrap;
 }
@@ -1472,6 +1483,78 @@ function renderAdminBelum(){
     const left = el("div", {class:"result-left"});
     left.appendChild(el("div", {class:"result-name", text:p.nama}));
     left.appendChild(el("div", {class:"result-meta", text:p.nik + " \u00b7 " + info.label}));
+    item.appendChild(left);
+    list.appendChild(item);
+  });
+  box.appendChild(list);
+  return box;
+}
+
+function renderAdminBelumTest(){
+  const box = el("div");
+  // Semua tanggal: yang dihitung "sudah" adalah yang pernah mengerjakan, berapa pun nilainya
+  const done = {};
+  state.adminData.hasil.forEach(h=>{ done[h.section + "|" + h.identifier + "|" + h.jenis] = true; });
+  const mode = state.fBT;
+  const filterSec = state.fSection === "counter" ? "all" : state.fSection;
+  let rows = state.adminData.peserta.filter(p=> p.section === "scanner" || p.section === "auditor");
+  if(filterSec !== "all") rows = rows.filter(p=> p.section === filterSec);
+  const lokMap = state.adminData.lokasi || {};
+  const base0 = rows.map(p=>({p, dept: lokMap[p.section + "|" + p.nik] || "-", pre:!done[p.section + "|" + p.nik + "|pretest"], post:!done[p.section + "|" + p.nik + "|posttest"]}));
+  const deptList = Array.from(new Set(base0.filter(r=> r.pre || r.post).map(r=> r.dept))).sort();
+  const fDept = deptList.indexOf(state.fDeptBT) >= 0 ? state.fDeptBT : "all";
+  const base = fDept === "all" ? base0 : base0.filter(r=> r.dept === fDept);
+  const nPre = base.filter(r=> r.pre).length, nPost = base.filter(r=> r.post).length;
+  rows = base.filter(r=> mode === "pre" ? r.pre : mode === "post" ? r.post : (r.pre || r.post));
+
+  const stats = el("div", {class:"stat-grid two"});
+  [["Belum pre test", nPre, "var(--bad)"],["Belum post test", nPost, "var(--bad)"]].forEach(s=>{
+    const c = el("div", {class:"stat"});
+    c.appendChild(el("div", {class:"stat-num", text:String(s[1]), style:"color:" + s[2]}));
+    c.appendChild(el("div", {class:"stat-label", text:s[0]}));
+    stats.appendChild(c);
+  });
+  box.appendChild(stats);
+
+  const filters = el("div", {class:"filters one"});
+  filters.appendChild(selectEl([["any","Belum pre atau post test"],["pre","Belum pre test"],["post","Belum post test"]], mode, v=> setState({fBT:v, adminMsg:""})));
+  filters.appendChild(selectEl([["all","Scanner + Auditor"],["scanner","Scanner"],["auditor","Auditor"]], filterSec, v=> setState({fSection:v, adminMsg:""})));
+  box.appendChild(filters);
+  const filters2 = el("div", {class:"filters one"});
+  filters2.appendChild(selectEl([["all","Semua departemen"]].concat(deptList.map(d=> [d, d === "-" ? "Tanpa departemen" : d])), fDept, v=> setState({fDeptBT:v, adminMsg:""})));
+  box.appendChild(filters2);
+
+  const statusOf = r=> r.pre && r.post ? "belum pre & post test" : (r.pre ? "belum pre test" : "belum post test");
+  const copyBtn = el("button", {class:"primary", text:"Salin daftar belum test (" + rows.length + ")"});
+  copyBtn.addEventListener("click", async ()=>{
+    if(!rows.length){ setState({adminMsg:"Semua peserta sudah mengerjakan."}); return; }
+    const judul = mode === "pre" ? "belum Pre Test" : mode === "post" ? "belum Post Test" : "belum Pre Test / Post Test";
+    const lines = ["Daftar " + judul + (filterSec === "all" ? " (Scanner + Auditor)" : " - " + SECTION_INFO[filterSec].label), ""];
+    ["scanner","auditor"].forEach(role=>{
+      const grp = rows.filter(r=> r.p.section === role);
+      if(!grp.length) return;
+      lines.push("*" + SECTION_INFO[role].label + "*");
+      Array.from(new Set(grp.map(r=> r.dept))).sort().forEach(d=>{
+        lines.push((d === "-" ? "Tanpa departemen" : d) + ":");
+        grp.filter(r=> r.dept === d).forEach((r,i)=> lines.push((i+1) + ". " + r.p.nama + " (" + r.p.nik + ")" + (mode === "any" ? " - " + statusOf(r) : "")));
+      });
+      lines.push("");
+    });
+    lines.push("Mohon segera dikerjakan. Terima kasih.");
+    await copyText(lines.join("\n"));
+    setState({adminMsg:"Daftar tersalin, tinggal paste ke WhatsApp."});
+  });
+  box.appendChild(copyBtn);
+  if(state.adminMsg) box.appendChild(el("div", {class:"success-text", style:"margin-top:10px;", text:state.adminMsg}));
+
+  const list = el("div", {class:"result-list"});
+  if(rows.length === 0) list.appendChild(el("div", {class:"loading", text:"Semua peserta sudah mengerjakan."}));
+  rows.forEach(r=>{
+    const info = SECTION_INFO[r.p.section];
+    const item = el("div", {class:"result-item", style:"--c:" + info.color});
+    const left = el("div", {class:"result-left"});
+    left.appendChild(el("div", {class:"result-name", text:r.p.nama}));
+    left.appendChild(el("div", {class:"result-meta", text:r.p.nik + " \u00b7 " + info.label + " \u00b7 " + (r.dept === "-" ? "tanpa dept" : r.dept) + " \u00b7 " + statusOf(r)}));
     item.appendChild(left);
     list.appendChild(item);
   });
