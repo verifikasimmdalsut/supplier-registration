@@ -2036,9 +2036,9 @@ function renderSO(){
       card.appendChild(el("p", {class:"sub", text:"Penugasan gondola untuk Counter belum tersedia."}));
     } else {
       const other = (penAll || []).length;
-      card.appendChild(el("p", {class:"sub", text: other ? "Kamu tidak bertugas di sesi " + SESI_LABEL[k.sesi_aktif] + ". Gondola tugas kamu ada di sesi lain, jadi tidak perlu registrasi sekarang." : "Tidak ada penugasan gondola atas NIK kamu di kegiatan ini. Jika kamu menggantikan peserta yang terdaftar, pilih nama yang kamu gantikan di bawah ini."}));
+      card.appendChild(el("p", {class:"sub", text: other ? "Kamu tidak punya gondola di sesi " + SESI_LABEL[k.sesi_aktif] + " (gondola tugas kamu ada di sesi lain). Jika hari ini kamu menggantikan peserta di sesi " + SESI_LABEL[k.sesi_aktif] + ", pilih nama yang kamu gantikan di bawah ini." : "Tidak ada penugasan gondola atas NIK kamu di kegiatan ini. Jika kamu menggantikan peserta yang terdaftar, pilih nama yang kamu gantikan di bawah ini."}));
     }
-    if(!subSaved && pen.length === 0 && (penAll || []).length === 0 && role !== "counter" && roster){
+    if(!subSaved && pen.length === 0 && role !== "counter" && roster){
       const people = {};
       roster.forEach(r=>{
         const n = role === "scanner" ? r.scanner_nik : r.auditor_nik;
